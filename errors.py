@@ -1,7 +1,5 @@
 """Error classes for every stage of the checker.
 
-Owner: Chris. Ask before changing anything here; every other module imports it.
-
 Each stage raises its own subclass. main.py catches CheckerError (the parent),
 so it handles all three the same way: print the error and stop.
 """
@@ -38,4 +36,3 @@ class SemanticError(CheckerError):
     """Raised by the semantic checker when a valid program breaks a meaning rule."""
 
     label = "Semantic error"
-    

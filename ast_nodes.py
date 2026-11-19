@@ -1,8 +1,5 @@
 """The three statement types the parser returns.
 
-Owner: Chris. Ask before changing anything here; parser.py builds these and
-semantic.py reads them.
-
 Each statement keeps the original Tokens (not just their text), so later
 stages can report the exact line and column of a problem.
 """
