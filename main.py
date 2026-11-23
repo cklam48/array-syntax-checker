@@ -48,10 +48,15 @@ def main(argv=None) -> int:
 
     if args.file:
         try:
-            with open(args.file, encoding="utf-8") as f:
+            # utf-8-sig reads normal UTF-8 and also skips the invisible BOM
+            # that some Windows programs put at the start of a file.
+            with open(args.file, encoding="utf-8-sig") as f:
                 source = f.read()
         except OSError as error:
             print(f"Could not read file: {error}")
+            return 2
+        except UnicodeDecodeError:
+            print(f"Could not read file: {args.file} is not saved as UTF-8")
             return 2
     else:
         source = PDF_EXAMPLE
@@ -65,3 +70,4 @@ def main(argv=None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+    
