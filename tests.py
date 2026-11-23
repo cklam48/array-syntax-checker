@@ -11,7 +11,8 @@ assertions when you write the test.
 import unittest
 
 from ast_nodes import ArrayAccess, ArrayAssign, ArrayDecl
-from errors import ParseError
+from errors import LexError, ParseError
+from lexer import Lexer
 from parser import Parser
 from tokens import KEYWORDS, SYMBOLS, Token, TokenType
 
@@ -164,55 +165,130 @@ class TestParser(unittest.TestCase):
 
 
 # =====================================================================
-# Lexer tests (Group Member B)
+# Lexer tests
 # Use Lexer(source).tokenize() on real source text, e.g. "int a[2];"
 # =====================================================================
+
+def lex(source):
+    """Run the real lexer and return the list of Tokens."""
+    return Lexer(source).tokenize()
+
+
+def lex_types(source):
+    """Run the real lexer and return just the token types, without the final EOF."""
+    return [t.type for t in lex(source)[:-1]]
+
 
 class TestLexer(unittest.TestCase):
 
     def test_keywords(self):
         """int, float, string -> INT, FLOAT, STRING."""
-        self.skipTest("Lexer tests not written yet (Group Member B)")
+        self.assertEqual(lex_types("int float string"),
+                         [TokenType.INT, TokenType.FLOAT, TokenType.STRING])
 
     def test_identifiers(self):
         """arr, _tmp, list2 -> VAR. A keyword inside a longer word (e.g. 'integer') is VAR."""
-        self.skipTest("Lexer tests not written yet (Group Member B)")
+        tokens = lex("arr _tmp list2 integer floats Int")[:-1]
+        self.assertEqual([t.type for t in tokens], [TokenType.VAR] * 6)
+        self.assertEqual([t.lexeme for t in tokens],
+                         ["arr", "_tmp", "list2", "integer", "floats", "Int"])
 
     def test_numbers(self):
         """5 -> INTLIT, 3.14 -> FLOATLIT."""
-        self.skipTest("Lexer tests not written yet (Group Member B)")
+        tokens = lex("5 3.14 007 10.0")[:-1]
+        self.assertEqual([(t.type, t.lexeme) for t in tokens], [
+            (TokenType.INTLIT, "5"),
+            (TokenType.FLOATLIT, "3.14"),
+            (TokenType.INTLIT, "007"),
+            (TokenType.FLOATLIT, "10.0"),
+        ])
+
+    def test_number_then_letters_splits(self):
+        """'2abc' is INTLIT 2 then VAR abc (names can't start with a digit)."""
+        tokens = lex("2abc")[:-1]
+        self.assertEqual([(t.type, t.lexeme) for t in tokens],
+                         [(TokenType.INTLIT, "2"), (TokenType.VAR, "abc")])
 
     def test_strings(self):
         """"hi" -> STRLIT with lexeme '"hi"' (quotes kept)."""
-        self.skipTest("Lexer tests not written yet (Group Member B)")
+        tokens = lex('"hi" "" "two words, 1 = 2;"')[:-1]
+        self.assertEqual([t.type for t in tokens], [TokenType.STRLIT] * 3)
+        self.assertEqual([t.lexeme for t in tokens], ['"hi"', '""', '"two words, 1 = 2;"'])
 
     def test_symbols(self):
         """[ ] { } = , ; -> their TokenTypes."""
-        self.skipTest("Lexer tests not written yet (Group Member B)")
+        self.assertEqual(lex_types("[ ] { } = , ;"), [
+            TokenType.LBRACKET, TokenType.RBRACKET, TokenType.LBRACE, TokenType.RBRACE,
+            TokenType.ASSIGN, TokenType.COMMA, TokenType.SEMI,
+        ])
 
     def test_ends_with_one_eof(self):
         """Every token list ends with exactly one EOF, including for empty input."""
-        self.skipTest("Lexer tests not written yet (Group Member B)")
+        for source in ["", "   \n\t  ", "int a[2];", "int a[2];\n\n"]:
+            types = [t.type for t in lex(source)]
+            self.assertEqual(types[-1], TokenType.EOF, source)
+            self.assertEqual(types.count(TokenType.EOF), 1, source)
+        self.assertEqual(lex(""), [Token(TokenType.EOF, "", 1, 1)])
 
     def test_line_and_column_positions(self):
         """The example in Lexer.tokenize()'s docstring, plus a multi-line program."""
-        self.skipTest("Lexer tests not written yet (Group Member B)")
+        self.assertEqual([(t.type, t.lexeme, t.line, t.col) for t in lex("int a[2];")], [
+            (TokenType.INT, "int", 1, 1),
+            (TokenType.VAR, "a", 1, 5),
+            (TokenType.LBRACKET, "[", 1, 6),
+            (TokenType.INTLIT, "2", 1, 7),
+            (TokenType.RBRACKET, "]", 1, 8),
+            (TokenType.SEMI, ";", 1, 9),
+            (TokenType.EOF, "", 1, 10),
+        ])
+
+        tokens = lex("int arr[5];\n  arr[2] = 10;\n")
+        positions = [(t.lexeme, t.line, t.col) for t in tokens]
+        self.assertEqual(positions[6:], [
+            ("arr", 2, 3), ("[", 2, 6), ("2", 2, 7), ("]", 2, 8),
+            ("=", 2, 10), ("10", 2, 12), (";", 2, 14), ("", 3, 1),
+        ])
 
     def test_no_spaces_needed(self):
         """'int a[2];' gives the same token types as 'int a [ 2 ] ;'."""
-        self.skipTest("Lexer tests not written yet (Group Member B)")
+        self.assertEqual(lex_types("int a[2];"), lex_types("int a [ 2 ] ;"))
+        self.assertEqual(lex_types('s={"a",1,2.5};'), lex_types('s = { "a" , 1 , 2.5 } ;'))
 
     def test_unexpected_character(self):
         """'@' -> LexError "unexpected character '@'" at its line and column."""
-        self.skipTest("Lexer tests not written yet (Group Member B)")
+        with self.assertRaises(LexError) as context:
+            lex("int a[2];\narr @ 3")
+        error = context.exception
+        self.assertEqual(error.message, "unexpected character '@'")
+        self.assertEqual((error.line, error.col), (2, 5))
+
+    def test_other_bad_characters(self):
+        """Negative numbers, a trailing '.', and non-ASCII letters are all lexical errors."""
+        for source, bad in [("-5", "-"), ("5.", "."), ("arr(1)", "("), ("café", "é")]:
+            with self.assertRaises(LexError, msg=source) as context:
+                lex(source)
+            self.assertEqual(context.exception.message, f"unexpected character '{bad}'")
 
     def test_unclosed_string(self):
         """'"abc' -> LexError "string is missing its closing quote"."""
-        self.skipTest("Lexer tests not written yet (Group Member B)")
+        for source in ['"abc', 'x = {"abc\n"};']:
+            with self.assertRaises(LexError, msg=source) as context:
+                lex(source)
+            self.assertEqual(context.exception.message, "string is missing its closing quote")
+
+        # The error points at the opening quote
+        with self.assertRaises(LexError) as context:
+            lex('int a[1];\na = {"oops};')
+        self.assertEqual((context.exception.line, context.exception.col), (2, 6))
+
+    def test_lexer_output_parses(self):
+        """The real lexer's tokens work with the parser (PDF example from the instructions)."""
+        statements = Parser(lex("int arr[5];\narr[2] = 10;\narr = {1, 2, 3, 4, 5};\n")).parse()
+        self.assertEqual([type(s) for s in statements], [ArrayDecl, ArrayAccess, ArrayAssign])
 
 
 # =====================================================================
-# Semantic tests (Group Member C)
+# Semantic tests
 # Build statements with Parser(toks(...)).parse(), then call
 # SemanticChecker().check(statements).
 # =====================================================================
@@ -221,29 +297,29 @@ class TestSemantic(unittest.TestCase):
 
     def test_valid_program_passes(self):
         """The PDF example should raise nothing."""
-        self.skipTest("Semantic tests not written yet (Group Member C)")
+        self.skipTest("Semantic tests not written yet")
 
     def test_used_before_declared(self):
-        self.skipTest("Semantic tests not written yet (Group Member C)")
+        self.skipTest("Semantic tests not written yet")
 
     def test_declared_twice(self):
-        self.skipTest("Semantic tests not written yet (Group Member C)")
+        self.skipTest("Semantic tests not written yet")
 
     def test_too_many_values(self):
         """Also check that exactly `size` values is allowed, and fewer is allowed."""
-        self.skipTest("Semantic tests not written yet (Group Member C)")
+        self.skipTest("Semantic tests not written yet")
 
     def test_index_out_of_bounds(self):
         """Index == size fails; index == size - 1 passes."""
-        self.skipTest("Semantic tests not written yet (Group Member C)")
+        self.skipTest("Semantic tests not written yet")
 
     def test_type_mismatch(self):
         """int/float/string rules, including that float accepts integers."""
-        self.skipTest("Semantic tests not written yet (Group Member C)")
+        self.skipTest("Semantic tests not written yet")
 
 
 # =====================================================================
-# End-to-end tests (Group Member C)
+# End-to-end tests
 # Run whole programs through main.check_source(), including the files
 # in examples/. These need the lexer, so they will fail until lexer.py
 # is written.
@@ -253,19 +329,19 @@ class TestEndToEnd(unittest.TestCase):
 
     def test_pdf_example_is_valid(self):
         """check_source(PDF_EXAMPLE) == "valid"."""
-        self.skipTest("End-to-end tests not written yet (Group Member C)")
+        self.skipTest("End-to-end tests not written yet")
 
     def test_valid_example_files(self):
         """Every examples/valid_*.txt file gives "valid"."""
-        self.skipTest("End-to-end tests not written yet (Group Member C)")
+        self.skipTest("End-to-end tests not written yet")
 
     def test_invalid_example_files(self):
         """Every examples/invalid_*.txt file gives an error message (not "valid")."""
-        self.skipTest("End-to-end tests not written yet (Group Member C)")
+        self.skipTest("End-to-end tests not written yet")
 
     def test_error_labels(self):
         """Messages start with Lexical error / Syntax error / Semantic error as appropriate."""
-        self.skipTest("End-to-end tests not written yet (Group Member C)")
+        self.skipTest("End-to-end tests not written yet")
 
 
 if __name__ == "__main__":
