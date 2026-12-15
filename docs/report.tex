@@ -1,0 +1,345 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+% The preceding line is only needed to identify funding in the first footnote. If that is unneeded, please comment it out.
+%Template version as of 6/27/2024
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage{array}
+\usepackage{forest}
+\allowdisplaybreaks
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+% Numbers produced by `py -m tests.run` (Tables IV and V come from the same run)
+\input{generated/numbers.tex}
+\newcommand{\repo}{https://github.com/cklam48/array-syntax-checker}
+\newcommand{\tk}[1]{\texttt{#1}}          % a terminal (token) of the grammar
+\newcommand{\nt}[1]{\mathit{#1}}         % a nonterminal in math mode
+\newcommand{\T}[1]{\text{\texttt{#1}}}   % a terminal in math mode
+\newcommand{\lm}{\underset{lm}{\Rightarrow}}
+% \input inside a tabular breaks the following \hline; the TeX primitive does not
+\makeatletter\newcommand{\tablerows}[1]{\@@input #1 }\makeatother
+
+\begin{document}
+
+\title{An LL(1) Recursive-Descent Syntax Checker for Nested Array Initialization and Access}
+
+\author{\IEEEauthorblockN{Chris Lam}
+\IEEEauthorblockA{\textit{Dept. of Computer Science} \\
+\textit{Cal Poly Pomona}\\
+Pomona, CA, USA \\
+ChrisKLam93@gmail.com}
+\and
+\IEEEauthorblockN{Ryan Simpson}
+\IEEEauthorblockA{\textit{Dept. of Computer Science} \\
+\textit{Cal Poly Pomona}\\
+Pomona, CA, USA \\
+1143rms@gmail.com}
+\and
+\IEEEauthorblockN{Jairon Caicedo}
+\IEEEauthorblockA{\textit{Dept. of Computer Science} \\
+\textit{Cal Poly Pomona}\\
+Pomona, CA, USA \\
+jairo.caicedo14@gmail.com}
+}
+
+\maketitle
+
+\begin{abstract}
+We define a small language of array declarations, nested initializer lists and element assignments, and build a checker that decides membership in it and explains every rejection. The grammar given in the project instructions describes a regular language with no nesting, contains an undefined nonterminal, and fixes the order of exactly three statements. We repaired these problems and added multi-dimensional arrays, whose initializers nest braces to any depth. Matched braces make the language non-regular, which we prove with the pumping lemma. The resulting context-free grammar has 12 nonterminals, 14 terminals and 22 productions. Its left-factored form has 21 productions and an LL(1) parse table with no conflicts, so the grammar is unambiguous, and both forms generate the same 423 token strings of length 12 or less. The recognizer is a recursive-descent parser with one function per nonterminal, followed by a separate semantic pass with a symbol table for the rules no context-free grammar can express. Every error reports its line, column, what was expected and what was found. Of 40 deliberately chosen test strings, 39 behave as the model predicts. The remaining one exposes a real limit: the grammar allows any nesting depth, but the parser stops at 331 levels because it uses the Python call stack as its pushdown stack. A further 80 unit tests all pass.\footnote{\url{https://github.com/cklam48/array-syntax-checker}}
+\end{abstract}
+
+\begin{IEEEkeywords}
+context-free grammar, LL(1) parsing, pumping lemma, pushdown automaton, recursive-descent parsing, syntax checking
+\end{IEEEkeywords}
+
+\section{Introduction}
+Array initialization is one of the first places where a programming language needs more than a finite automaton. In C, \tk{int m[2][3] = \{\{1,2,3\},\{4,5,6\}\};} is valid only if every opening brace is matched, and matching requires remembering how many braces are still open. This project builds a syntax checker for a small language of array declarations, initializer lists and element assignments, starting from the grammar in the project instructions.
+
+That grammar requires exactly one declaration, one initialization and one access in a fixed order (which its own example breaks), never defines its nonterminal \textit{Expr}, and cannot fill \tk{string} arrays. Most importantly, nothing in it nests, so its language is regular and no grammar or stack is needed. We repaired each problem and added multi-dimensional arrays with nested initializers, so that a stack is genuinely required.
+
+Our contributions are:
+\begin{itemize}
+\item a precise definition of the language, a grammar $G$ for it, and a proof that it is not regular;
+\item a left-factored LL(1) form $G'$ with a conflict-free parse table, which shows that the grammar is unambiguous, and a check that $G$ and $G'$ agree on every string up to length 12;
+\item a recursive-descent recognizer whose functions correspond one to one to the nonterminals of $G$, with error messages that give the position, the expected symbol and the symbol found;
+\item a separate semantic checker for the context-sensitive rules (declare before use, sizes, indexes, types and nesting depth);
+\item a test suite of \NumCases{} chosen strings and 80 unit tests, including one disagreement between model and implementation that we explain rather than hide.
+\end{itemize}
+
+\section{Background}
+\subsection{Regular and context-free languages}
+A language is regular if a deterministic finite automaton (DFA) accepts it, and context-free if a context-free grammar (CFG) generates it; the context-free languages are exactly those accepted by pushdown automata (PDAs), which add an unbounded stack to a finite control \cite{linz,sipser}. Regular languages are closed under intersection, and every regular language is context-free, but not conversely.
+
+\subsection{The pumping lemma}
+The pumping lemma for regular languages \cite{barhillel,linz} states: if $L$ is regular, there is an $m \geq 1$ such that every $w \in L$ with $|w| \geq m$ can be written $w = xyz$ with $|xy| \leq m$ and $|y| \geq 1$, such that $xy^iz \in L$ for every $i \geq 0$. We use it to show that our language is not regular.
+
+\emph{Claim.} $L = L(G)$, over the token alphabet $\Sigma$ of Section~\ref{sec:model}, is not regular.
+
+\emph{Proof.} Assume $L$ is regular, with pumping length $m$. Choose $w = \T{var}\ \T{=}\ \T{\{}^{m}\ \T{intlit}\ \T{\}}^{m}\ \T{;}$, an initialization nested $m$ deep, so $w \in L$ and $|w| = 2m + 4 \geq m$. Take any split $w = xyz$ with $|xy| \leq m$ and $|y| \geq 1$, and pump down with $i = 0$. If $y$ contains \T{var} or \T{=}, then $xz$ begins with \T{=}, with \T{\{}, or with \T{var\,\{}, and no string of $L$ begins that way. Otherwise $y = \T{\{}^{k}$ with $k \geq 1$, so $xz$ has $m-k$ opening and $m$ closing braces, but every \T{\}} in a string of $L$ closes an earlier \T{\{}. In both cases $xy^0z \notin L$, which contradicts the lemma, so $L$ is not regular. \hfill$\blacksquare$
+
+The same argument shows why a DFA cannot check initializers: after reading \T{\{}$^{j}$ for each $j \leq m$ it must be in a different state, because only \T{\}}$^{j}$ completes the list correctly.
+
+\subsection{LL(1) grammars and recursive descent}
+For a nonterminal $A$ with alternatives $\alpha_1,\dots,\alpha_k$, the sets FIRST$(\alpha_i)$, and FOLLOW$(A)$ when $\alpha_i \Rightarrow^{*} \varepsilon$, give the lookahead tokens that select $\alpha_i$. A grammar is LL(1) when these selection sets are pairwise disjoint for every $A$; its parse table then has at most one production per cell, and an LL(1) grammar is unambiguous \cite{aho}. A recursive-descent parser implements such a grammar with one function per nonterminal; the call stack holds the pending nonterminals, the same information a PDA keeps on its stack \cite{aho,hopcroft}.
+
+\subsection{Rules beyond context-free grammars}
+Declaring an array before using it under the same name resembles the language $\{ww\}$, which is not context-free \cite{linz}. Such rules are checked by a separate pass with a symbol table, not by the grammar.
+
+\section{The Formal Model}\label{sec:model}
+\subsection{The language}
+A \emph{program} is one or more statements, separated only by optional whitespace, of three kinds. A \emph{declaration} \tk{T name[n$_1$]$\dots$[n$_d$];} gives a type $T \in \{$\tk{int}, \tk{float}, \tk{string}$\}$, a name, and $d \geq 1$ sizes. An \emph{initialization} \tk{name = I;} assigns an initializer $I$, a brace-enclosed, comma-separated, non-empty list whose items are values or initializers, nested to any depth. An \emph{element assignment} \tk{name[i$_1$]$\dots$[i$_k$] = v;} assigns one value with $k \geq 1$ indexes. A name is a letter or underscore followed by letters, digits or underscores, other than a keyword. Sizes and indexes are unsigned integers (\tk{007} is allowed); values are unsigned integers, decimals with digits on both sides of the point, or double-quoted strings on one line with no escapes.
+
+Not in the language: the empty program, empty braces \tk{\{\}}, trailing commas, unbalanced braces, negative numbers, expressions, a declaration with an initializer, braces in an element assignment, and any character outside the tokens. These rules define the \emph{syntactic} language $L(G)$. The \emph{semantic} rules, checked only with \tk{--semantic}, further require that a name is declared once and before use; that a list at nesting level $j$ has at most $n_{j+1}$ items; that lists nest exactly $d$ deep; that an assignment has $k = d$ indexes with $0 \leq i_j < n_j$; and that values match the type, where \tk{float} accepts integers.
+
+\subsection{The grammar as a 4-tuple}
+The grammar is $G = (V, \Sigma, R, S)$ with
+\begin{align*}
+V = \{&\nt{Program}, \nt{StmtList}, \nt{Stmt}, \nt{ArrayDecl},\\*
+&\nt{ArrayAssign}, \nt{ArrayAccess}, \nt{Subscripts},\\*
+&\nt{Init}, \nt{ElemList}, \nt{Elem}, \nt{Type}, \nt{Value}\},\\*
+\Sigma = \{&\T{int}, \T{float}, \T{string}, \T{var}, \T{intlit},\\*
+&\T{floatlit}, \T{strlit}, \T{[}, \T{]}, \T{\{}, \T{\}}, \T{=}, \T{,}, \T{;}\},
+\end{align*}
+$S = \nt{Program}$, and the 22 productions $R$ of Table~\ref{tab:grammar}. These are the contents of \tk{model/grammar.bnf}, which the tools in the repository load as data.
+
+\begin{table}[!t]
+\caption{Productions $R$ of Grammar $G$ (\tk{model/grammar.bnf})}
+\label{tab:grammar}
+\centering
+\footnotesize
+\begin{tabular}{@{}l@{}}
+\begin{minipage}{\columnwidth}
+\begin{verbatim}
+Program     -> StmtList
+StmtList    -> Stmt | Stmt StmtList
+Stmt        -> ArrayDecl | ArrayAssign | ArrayAccess
+ArrayDecl   -> Type 'var' Subscripts ';'
+ArrayAssign -> 'var' '=' Init ';'
+ArrayAccess -> 'var' Subscripts '=' Value ';'
+Subscripts  -> '[' 'intlit' ']'
+             | '[' 'intlit' ']' Subscripts
+Init        -> '{' ElemList '}'
+ElemList    -> Elem | Elem ',' ElemList
+Elem        -> Value | Init
+Type        -> 'int' | 'float' | 'string'
+Value       -> 'intlit' | 'floatlit' | 'strlit'
+\end{verbatim}
+\end{minipage}
+\end{tabular}
+\end{table}
+
+\textit{Why this shape.} Every list rule is right-recursive, because a recursive-descent parser loops forever on left recursion \cite{aho}. \textit{Value} and \textit{Elem} are kept apart so that braces may appear inside an initializer but not in an element assignment. The same \textit{Subscripts} rule serves declarations and accesses; whether there are as many indexes as sizes is left to the semantic pass, because matching two counts in different statements is beyond a CFG. Sizes and indexes are \T{intlit} in the grammar itself, so \tk{int a[2.5];} is a syntax error and not a semantic one.
+
+\subsection{LL(1) form and ambiguity}
+$G$ is not LL(1) as written: \textit{ArrayAssign} and \textit{ArrayAccess} both begin with \T{var}, and each list rule has two alternatives with a common prefix. Left-factoring gives the equivalent grammar $G'$ (\tk{model/grammar\_ll1.bnf}), for example
+\begin{align*}
+\nt{Stmt} &\to \nt{Type}\ \T{var}\ \nt{Subscripts}\ \T{;} \mid \T{var}\ \nt{VarTail}\\
+\nt{VarTail} &\to \T{=}\ \nt{Init}\ \T{;} \mid \nt{Subscripts}\ \T{=}\ \nt{Value}\ \T{;}\\
+\nt{ElemTail} &\to \T{,}\ \nt{Elem}\ \nt{ElemTail} \mid \varepsilon
+\end{align*}
+with 11 nonterminals and 21 productions. Table~\ref{tab:ll1} is its LL(1) table, computed from the file by \tk{src/grammar.py}: 32 of the 165 cells (11 nonterminals by 14 tokens and the end marker \$) select a production and every other cell is a syntax error, so no cell holds two productions. Hence $G'$ is unambiguous \cite{aho}. Left-factoring and the tail nonterminals only regroup subtrees, so each parse tree of $G$ corresponds to exactly one tree of $G'$, and $G$ is unambiguous too. As a check, both grammars generate the same 423 token strings of length at most 12.
+
+The tempting rule $\nt{ElemList} \to \nt{ElemList}\ \T{,}\ \nt{ElemList} \mid \nt{Elem}$ would be ambiguous: \tk{\{1,2,3\}} would have two parse trees, grouping (1,2),3 and 1,(2,3). The right-recursive rule of Table~\ref{tab:grammar} allows only the second.
+
+\begin{table}[!t]
+\caption{LL(1) Parse Table of $G'$, by Row (Any Token Not Listed: Error)}
+\label{tab:ll1}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}l l l@{}}
+\hline
+\textbf{Nonterminal} & \textbf{Lookahead} & \textbf{Production body} \\
+\hline
+Program & \T{var}, \T{int}, \T{float}, \T{string} & Stmt StmtTail \\
+StmtTail & \T{var}, \T{int}, \T{float}, \T{string} & Stmt StmtTail \\
+ & \$ & $\varepsilon$ \\
+Stmt & \T{var} & \T{var} VarTail \\
+ & \T{int}, \T{float}, \T{string} & Type \T{var} Subscripts \T{;} \\
+VarTail & \T{=} & \T{=} Init \T{;} \\
+ & \T{[} & Subscripts \T{=} Value \T{;} \\
+Subscripts & \T{[} & \T{[} \T{intlit} \T{]} SubTail \\
+SubTail & \T{[} & Subscripts \\
+ & \T{;}, \T{=} & $\varepsilon$ \\
+Init & \T{\{} & \T{\{} Elem ElemTail \T{\}} \\
+ElemTail & \T{,} & \T{,} Elem ElemTail \\
+ & \T{\}} & $\varepsilon$ \\
+Elem & \T{intlit}, \T{floatlit}, \T{strlit} & Value \\
+ & \T{\{} & Init \\
+Type & \T{int} / \T{float} / \T{string} & that keyword \\
+Value & \T{intlit} / \T{floatlit} / \T{strlit} & that literal \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Derivations and parse trees}
+The first string is the declaration $w_1 = \T{int var [ intlit ] ;}$ (for example \tk{int a[2];}). Its leftmost derivation in $G$ is
+\begin{align*}
+\nt{Program} &\lm \nt{StmtList} \lm \nt{Stmt} \lm \nt{ArrayDecl}\\
+&\lm \nt{Type}\ \T{var}\ \nt{Subscripts}\ \T{;}\\
+&\lm \T{int}\ \T{var}\ \nt{Subscripts}\ \T{;}\\
+&\lm \T{int var [ intlit ] ;}
+\end{align*}
+The second string exercises nesting: $w_2 = \T{var = \{ \{ intlit \} , \{ intlit \} \} ;}$, for example \tk{m = \{\{1\},\{2\}\};}. Writing $E$ for \textit{Elem}, $EL$ for \textit{ElemList} and $V$ for \textit{Value}, its leftmost derivation is
+\begin{align*}
+\nt{Program} &\lm \nt{StmtList} \lm \nt{Stmt} \lm \nt{ArrayAssign}\\
+&\lm \T{var=}\nt{Init}\T{;}\\
+&\lm \T{var=\{}\nt{EL}\T{\};}\\
+&\lm \T{var=\{}\nt{E}\T{,}\nt{EL}\T{\};}\\
+&\lm \T{var=\{}\nt{Init}\T{,}\nt{EL}\T{\};}\\
+&\lm \T{var=\{\{}\nt{EL}\T{\},}\nt{EL}\T{\};}\\
+&\lm \T{var=\{\{}\nt{E}\T{\},}\nt{EL}\T{\};}\\
+&\lm \T{var=\{\{}\nt{V}\T{\},}\nt{EL}\T{\};}\\
+&\lm \T{var=\{\{intlit\},}\nt{EL}\T{\};}\\
+&\lm \T{var=\{\{intlit\},}\nt{E}\T{\};}\\
+&\lm \T{var=\{\{intlit\},}\nt{Init}\T{\};}\\
+&\lm \T{var=\{\{intlit\},\{}\nt{EL}\T{\}\};}\\
+&\lm \T{var=\{\{intlit\},\{}\nt{E}\T{\}\};}\\
+&\lm \T{var=\{\{intlit\},\{}\nt{V}\T{\}\};}\\
+&\lm \T{var=\{\{intlit\},\{intlit\}\};}
+\end{align*}
+in 16 steps. Fig.~\ref{fig:trees} shows both parse trees; their leaves, read left to right, are $w_1$ and $w_2$.
+
+\begin{figure*}[!t]
+\centering
+\footnotesize
+\begin{forest}
+for tree={font=\footnotesize, l=0pt, l sep=9pt, s sep=8pt, inner sep=1pt}
+[Program [StmtList [Stmt [ArrayDecl
+  [Type [\tk{int}]]
+  [\tk{var}]
+  [Subscripts [\tk{[}] [\tk{intlit}] [\tk{]}]]
+  [\tk{;}]
+]]]]
+\end{forest}
+\hspace{2cm}
+\begin{forest}
+for tree={font=\footnotesize, l=0pt, l sep=9pt, s sep=7pt, inner sep=1pt}
+[Program [StmtList [Stmt [ArrayAssign
+  [\tk{var}] [\tk{=}]
+  [Init
+    [\tk{\{}]
+    [ElemList
+      [Elem [Init [\tk{\{}] [ElemList [Elem [Value [\tk{intlit}]]]] [\tk{\}}]]]
+      [\tk{,}]
+      [ElemList [Elem [Init [\tk{\{}] [ElemList [Elem [Value [\tk{intlit}]]]] [\tk{\}}]]]]
+    ]
+    [\tk{\}}]
+  ]
+  [\tk{;}]
+]]]]
+\end{forest}
+\caption{Parse trees in $G$ for $w_1 = $ \tk{int var [ intlit ] ;} (left) and the nested initialization $w_2 = $ \tk{var = \{ \{ intlit \} , \{ intlit \} \} ;} (right). Each \textit{Init} node is one pair of matched braces.}
+\label{fig:trees}
+\end{figure*}
+
+\subsection{The recognizer}
+We built a \emph{recursive-descent parser}, a hand-written predictive parser for $G'$ \cite{aho}. Table~\ref{tab:map} maps each nonterminal of $G$ to the function that recognizes it; each function's documentation string contains its production exactly as in \tk{model/grammar.bnf}, and a unit test checks this for all 12 rules. The right-recursive rules \textit{StmtList}, \textit{Subscripts} and \textit{ElemList} become loops, which is how their tail nonterminals in $G'$ behave, and \tk{\_statement} looks at the token after \T{var}, which is the \textit{VarTail} choice of Table~\ref{tab:ll1}.
+
+\begin{table}[!t]
+\caption{Nonterminals of $G$ and the Parser Functions (\tk{src/parser.py})}
+\label{tab:map}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}l l l l@{}}
+\hline
+\textbf{Nonterminal} & \textbf{Function} & \textbf{Nonterminal} & \textbf{Function} \\
+\hline
+Program, StmtList & \tk{parse} & Subscripts & \tk{\_subscripts} \\
+Stmt & \tk{\_statement} & Init & \tk{\_init} \\
+ArrayDecl & \tk{\_array\_decl} & ElemList & \tk{\_elem\_list} \\
+ArrayAssign & \tk{\_array\_assign} & Elem & \tk{\_elem} \\
+ArrayAccess & \tk{\_array\_access} & Type, Value & \tk{\_type}, \tk{\_value} \\
+\hline
+\end{tabular}
+\end{table}
+
+The parser is a PDA in disguise. \tk{\_init} calls \tk{\_elem\_list}, which calls \tk{\_elem}, which calls \tk{\_init} again for a nested list, so while the parser is inside $k$ levels of braces the call stack holds $k$ pending \textit{Init} frames, each waiting for its \T{\}}. This plays the role of the stack symbol a PDA pushes on \T{\{} and pops on \T{\}}; the finite control is the program counter within each function.
+
+\section{Implementation}
+The checker is written in Python using only the standard library, in four stages. A hand-written lexer (\tk{src/lexer.py}) scans maximal tokens and records each token's line and column; it is a DFA over characters, since the token language is regular. The parser (\tk{src/parser.py}) builds statement nodes that keep their original tokens, so later stages can report exact positions. The semantic checker (\tk{src/semantic.py}) walks the statements in order with a symbol table from names to declarations and applies the rules of Section~\ref{sec:model}-A. \tk{src/main.py} runs the stages and prints \tk{valid} or the first error, labeled \emph{Lexical}, \emph{Syntax} or \emph{Semantic} error, with its line, column, what was expected and what was found.
+
+The grammars are kept as data in \tk{model/}, and \tk{src/grammar.py} loads them to build Table~\ref{tab:ll1}. Unit tests tie these files to the code: the parser must accept every string of $L(G)$ up to length 10, and each production must appear in the documentation of its parser function.
+
+The implementation departs from the model in four places. Right recursion is implemented with loops. The choice between assignment and element assignment looks one token past \T{var}, which is $G'$'s left-factoring rather than an extra lookahead. Only the first error is reported, with no recovery. And the stack is bounded: Python limits recursion to about 1000 frames by default \cite{python}, and each nesting level uses three (\tk{\_init}, \tk{\_elem\_list} and \tk{\_elem}), so the parser stops at a depth of 331; \tk{main.py} reports this as an error instead of crashing. The implementation is available at\\ \mbox{\url{https://github.com/cklam48/array-syntax-checker}} \cite{repo}.
+
+\section{Results}
+\subsection{The grammar}
+\tk{py src/grammar.py} produces the counts, FIRST and FOLLOW sets, LL(1) table (0 conflicts) and 423-string comparison quoted in Section~\ref{sec:model}; its output is in \tk{results/grammar\_analysis.txt}.
+
+\subsection{Test strings}
+Table~\ref{tab:cases} lists all \NumCases{} test strings, stored in \tk{tests/cases.txt}; it was produced by \tk{py -m tests.run --table}, which also writes the raw output to \tk{results/test\_cases.csv}. Mode S checks lexing and syntax only, and mode M adds the semantic pass. The cases were chosen rather than generated: the empty string (case 1) and a one-symbol string (2), the shortest rejected and accepted strings (3, 4), nesting to depth 2, 4, 20 and 5000 (7--10, so the stack is needed past depth 3), unbalanced braces in both directions (11, 12), strings one symbol away from valid (13, 15, 25), every lexical and syntax error path, and boundary cases for sizes and indexes (29--31, 39). Case 26 is syntactically valid but semantically wrong, which separates what the grammar checks from what the symbol table checks.
+
+\NumPassed{} of the \NumCases{} cases behave exactly as the model predicts, including the line and column of every error. Case 10 does not: $w = \T{var = \{}^{5000}\T{intlit\}}^{5000}\T{;}$ is in $L(G)$, but the checker rejects it because of the depth limit described in Section~IV. We discuss this disagreement in Section~VI.
+
+\begin{table*}[!t]
+\caption{Test Strings, Expected and Actual Results (S: Syntax Only, M: With Semantic Checks; \textsuperscript{N} Means Repeated N Times; $\hookleftarrow$ Is a Line Break)}
+\label{tab:cases}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.05}
+\begin{tabular}{@{}r c >{\raggedright\arraybackslash}p{2.55in} l l c >{\raggedright\arraybackslash}p{2.2in}@{}}
+\hline
+\textbf{\#} & \textbf{Mode} & \textbf{Input} & \textbf{Expected} & \textbf{Actual} & \textbf{Pass} & \textbf{What it tests} \\
+\hline
+\tablerows{generated/table_cases.tex}
+\hline
+\end{tabular}
+\end{table*}
+
+\subsection{Error messages}
+Table~\ref{tab:messages} lists each of the \NumRejected{} rejected inputs with the message the checker printed. Each message names the stage, the position of the offending token, what the grammar or a rule expected at that point and what was found. For example, the trailing comma of case 13 is reported at the \T{\}} where a value or \T{\{} was required. Syntax errors are always reported before semantic ones (case 40), because the semantic pass runs only on a parsed program.
+
+\begin{table*}[!t]
+\caption{Rejected Inputs and the Message Each Produced (Position Is Line, Column)}
+\label{tab:messages}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.05}
+\begin{tabular}{@{}r >{\raggedright\arraybackslash}p{2.2in} >{\raggedright\arraybackslash}p{4.45in}@{}}
+\hline
+\textbf{\#} & \textbf{Input} & \textbf{Message} \\
+\hline
+\tablerows{generated/table_messages.tex}
+\hline
+\end{tabular}
+\end{table*}
+
+\subsection{Unit tests}
+The repository also contains 80 unit tests covering the lexer, the parser, the semantic checker, whole programs, the command line and the model files. All 80 pass when run with \tk{py -m unittest -v}; the output is in \tk{results/unittest\_output.txt}.
+
+\section{Discussion}
+The results show that the implementation accepts exactly the strings the model defines, within the stack bound: every accepted case is in $L(G)$, every rejected case is outside it or breaks a stated semantic rule, and each error is reported at the token where the selection sets of Table~\ref{tab:ll1} first fail. The parser test over all of $L(G)$ up to length 10 checks the same claim exhaustively for short strings.
+
+The one failure is instructive. A PDA's stack is unbounded, but our parser's stack is Python's call stack, so $L(G)$ is recognized only for nesting depths up to 331: the implementation accepts a regular subset of $L(G)$, in which depth is bounded. Raising Python's recursion limit would only move the bound; replacing the recursion in \tk{\_init} with an explicit stack would remove it and make the PDA explicit. Real initializers nest only a few levels, so we report the limit rather than hide it.
+
+The model abstracts away much of real C \cite{cstd}. There are no expressions, negative numbers or string escapes; a declaration cannot carry its own initializer or omit a size; empty braces and trailing commas, legal in modern C, are rejected; and only the first error is reported. All but error recovery could be added to $G$ without losing the LL(1) property.
+
+\section{Conclusion}
+We turned the regular language of the project instructions into a non-regular one with nested initializers, proved it non-regular with the pumping lemma, and described it with a 22-production grammar whose 21-production LL(1) form has no conflicts. A recursive-descent parser that follows the grammar function by function, plus a separate symbol-table pass for the context-sensitive rules, agreed with the model on 39 of 40 chosen test strings and on all 80 unit tests; the remaining case shows that a parser built on the call stack bounds the nesting depth at 331.
+
+\section*{Use of Generative AI}
+We used Claude (Anthropic), an AI assistant, during the final week of the project. It reviewed a teammate's pull request against our written specification, extended the grammar, parser and semantic checker to nested initializers, wrote the grammar-analysis script, the test-case runner and the new tests, restructured the repository, and drafted this report from our code, test output and design notes. The original lexer, parser, semantic checker, examples and earlier tests were written by the team. We reviewed the changes and the report text, and every number in this report comes from the scripts in the repository.
+
+\begin{thebibliography}{00}
+\bibitem{linz} P. Linz and S. H. Rodger, \textit{An Introduction to Formal Languages and Automata}, 7th ed. Burlington, MA, USA: Jones \& Bartlett Learning, 2023.
+\bibitem{sipser} M. Sipser, \textit{Introduction to the Theory of Computation}, 3rd ed. Boston, MA, USA: Cengage Learning, 2013.
+\bibitem{barhillel} Y. Bar-Hillel, M. Perles, and E. Shamir, ``On formal properties of simple phrase structure grammars,'' \textit{Z. Phonetik, Sprachwiss. Kommunikationsforsch.}, vol. 14, pp. 143--172, 1961.
+\bibitem{aho} A. V. Aho, M. S. Lam, R. Sethi, and J. D. Ullman, \textit{Compilers: Principles, Techniques, and Tools}, 2nd ed. Boston, MA, USA: Addison-Wesley, 2007.
+\bibitem{hopcroft} J. E. Hopcroft, R. Motwani, and J. D. Ullman, \textit{Introduction to Automata Theory, Languages, and Computation}, 3rd ed. Boston, MA, USA: Addison-Wesley, 2007.
+\bibitem{cstd} \textit{Information Technology---Programming Languages---C}, ISO/IEC Standard 9899:2018, 2018.
+\bibitem{python} Python Software Foundation, ``sys---System-specific parameters and functions,'' \textit{Python 3 Documentation}. [Online]. Available: \url{https://docs.python.org/3/library/sys.html}
+\bibitem{repo} C. Lam, R. Simpson, and J. Caicedo, ``array-syntax-checker,'' GitHub repository, 2026. [Online]. Available: \url{https://github.com/cklam48/array-syntax-checker}
+\end{thebibliography}
+
+\end{document}

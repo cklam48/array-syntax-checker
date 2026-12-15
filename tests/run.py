@@ -61,7 +61,7 @@ def short(message):
     """'valid', or the error label ('Syntax error', ...), for the compact table."""
     if message == "valid":
         return "accept"
-    return message.split(" at line")[0] if " at line" in message else "reject (limit)"
+    return message.split(" error at line")[0] if " error at line" in message else "depth limit"
 
 
 def shown_input(raw, newline=" ⏎ "):
