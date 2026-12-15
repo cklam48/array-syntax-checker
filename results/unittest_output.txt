@@ -111,6 +111,6 @@ test_zero_size_array (tests.test_checker.TestSemantic.test_zero_size_array)
 Zero-sized declarations are allowed, but no value or index fits. ... ok
 
 ----------------------------------------------------------------------
-Ran 80 tests in 0.304s
+Ran 80 tests in 0.329s
 
 OK

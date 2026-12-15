@@ -146,6 +146,10 @@ def tex_tables(cases, folder):
 
 
 def main(argv=None):
+    # Windows may default to a legacy encoding when output is redirected to a
+    # file; the tables contain non-ASCII symbols (✓, ε), so always use UTF-8.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     argv = sys.argv[1:] if argv is None else argv
     cases = run_cases(load_cases())
     table = markdown(cases)
