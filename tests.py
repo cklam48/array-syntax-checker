@@ -9,11 +9,16 @@ assertions when you write the test.
 """
 
 import unittest
+from pathlib import Path
+import subprocess
+import sys
 
 from ast_nodes import ArrayAccess, ArrayAssign, ArrayDecl
-from errors import LexError, ParseError
+from errors import LexError, ParseError, SemanticError
 from lexer import Lexer
+from main import PDF_EXAMPLE, check_source
 from parser import Parser
+from semantic import SemanticChecker
 from tokens import KEYWORDS, SYMBOLS, Token, TokenType
 
 
@@ -295,55 +300,219 @@ class TestLexer(unittest.TestCase):
 
 class TestSemantic(unittest.TestCase):
 
+    def assertSemanticError(self, statements, message, token):
+        with self.assertRaises(SemanticError) as context:
+            SemanticChecker().check(statements)
+        error = context.exception
+        self.assertEqual(error.message, message)
+        self.assertEqual((error.line, error.col), (token.line, token.col))
+
     def test_valid_program_passes(self):
         """The PDF example should raise nothing."""
-        self.skipTest("Semantic tests not written yet")
+        statements = parse("int arr [ 5 ] ; arr [ 2 ] = 10 ; arr = { 1 , 2 , 3 , 4 , 5 } ;")
+        self.assertIsNone(SemanticChecker().check(statements))
 
     def test_used_before_declared(self):
-        self.skipTest("Semantic tests not written yet")
+        for use in ["arr = { 1 } ;", "arr [ 0 ] = 1 ;"]:
+            for declaration in ["", " int arr [ 1 ] ;"]:
+                with self.subTest(use=use, declaration=declaration):
+                    statements = parse(use + declaration)
+                    self.assertSemanticError(
+                        statements, "array 'arr' is used before it is declared",
+                        statements[0].name_token)
 
     def test_declared_twice(self):
-        self.skipTest("Semantic tests not written yet")
+        for second_type in ["int", "float", "string"]:
+            with self.subTest(second_type=second_type):
+                statements = parse(f"int arr [ 2 ] ; {second_type} arr [ 3 ] ;")
+                self.assertSemanticError(
+                    statements, "array 'arr' is already declared", statements[1].name_token)
 
     def test_too_many_values(self):
         """Also check that exactly `size` values is allowed, and fewer is allowed."""
-        self.skipTest("Semantic tests not written yet")
+        for values in ["1", "1 , 2"]:
+            with self.subTest(values=values):
+                self.assertIsNone(SemanticChecker().check(
+                    parse(f"int arr [ 2 ] ; arr = {{ {values} }} ;")))
+        statements = parse("int arr [ 2 ] ; arr = { 1 , 2 , 3 , 4 } ;")
+        self.assertSemanticError(statements, "too many values: 'arr' has size 2",
+                                 statements[1].values[2])
 
     def test_index_out_of_bounds(self):
         """Index == size fails; index == size - 1 passes."""
-        self.skipTest("Semantic tests not written yet")
+        for index in [0, 1]:
+            with self.subTest(index=index):
+                self.assertIsNone(SemanticChecker().check(
+                    parse(f"int arr [ 2 ] ; arr [ {index} ] = 1 ;")))
+        for index in [2, 10]:
+            with self.subTest(index=index):
+                statements = parse(f"int arr [ 2 ] ; arr [ {index} ] = 1 ;")
+                self.assertSemanticError(
+                    statements, f"index {index} is out of bounds for 'arr' (size 2)",
+                    statements[1].index_token)
 
     def test_type_mismatch(self):
         """int/float/string rules, including that float accepts integers."""
-        self.skipTest("Semantic tests not written yet")
+        accepted = {"int": {"1"}, "float": {"1", "2.5"}, "string": {'"hi"'}}
+        for array_type, valid_values in accepted.items():
+            for value in ["1", "2.5", '"hi"']:
+                for use in [f"arr = {{ {value} }} ;", f"arr [ 0 ] = {value} ;"]:
+                    with self.subTest(array_type=array_type, value=value, use=use):
+                        statements = parse(f"{array_type} arr [ 1 ] ; {use}")
+                        if value in valid_values:
+                            self.assertIsNone(SemanticChecker().check(statements))
+                        else:
+                            stmt = statements[1]
+                            token = stmt.values[0] if isinstance(stmt, ArrayAssign) else stmt.value_token
+                            self.assertSemanticError(
+                                statements,
+                                f"value {value} does not match the type of 'arr' ({array_type})",
+                                token)
+
+    def test_checks_every_list_value(self):
+        statements = parse('int arr [ 3 ] ; arr = { 1 , 2.5 , "bad" } ;')
+        self.assertSemanticError(
+            statements, "value 2.5 does not match the type of 'arr' (int)",
+            statements[1].values[1])
+
+    def test_zero_size_array(self):
+        """Zero-sized declarations are allowed, but no value or index fits."""
+        self.assertIsNone(SemanticChecker().check(parse("int arr [ 0 ] ;")))
+        statements = parse("int arr [ 0 ] ; arr = { 1 } ;")
+        self.assertSemanticError(statements, "too many values: 'arr' has size 0",
+                                 statements[1].values[0])
+        statements = parse("int arr [ 0 ] ; arr [ 0 ] = 1 ;")
+        self.assertSemanticError(statements, "index 0 is out of bounds for 'arr' (size 0)",
+                                 statements[1].index_token)
+
+    def test_multiple_arrays_and_repeated_assignments(self):
+        statements = parse(
+            'int a [ 2 ] ; float b [ 3 ] ; string c [ 1 ] ; '
+            'b = { 1 , 2.5 } ; a [ 1 ] = 7 ; c = { "hi" } ; '
+            'a = { 2 } ; a = { 3 , 4 } ; b [ 2 ] = 5 ; c [ 0 ] = "" ;')
+        self.assertIsNone(SemanticChecker().check(statements))
+
+    def test_first_bad_statement_is_reported(self):
+        statements = parse('int arr [ 1 ] ; arr [ 1 ] = 2 ; ghost = { "bad" } ;')
+        self.assertSemanticError(statements, "index 1 is out of bounds for 'arr' (size 1)",
+                                 statements[1].index_token)
+
+    def test_size_and_bounds_checked_before_value_types(self):
+        statements = parse('int arr [ 1 ] ; arr = { "bad" , 2 } ;')
+        self.assertSemanticError(statements, "too many values: 'arr' has size 1",
+                                 statements[1].values[1])
+        statements = parse('int arr [ 1 ] ; arr [ 1 ] = "bad" ;')
+        self.assertSemanticError(statements, "index 1 is out of bounds for 'arr' (size 1)",
+                                 statements[1].index_token)
+
+    def test_preserves_original_token_positions(self):
+        statements = [
+            ArrayDecl(Token(TokenType.INT, "int", 2, 3),
+                      Token(TokenType.VAR, "arr", 2, 7),
+                      Token(TokenType.INTLIT, "1", 2, 11)),
+            ArrayAssign(Token(TokenType.VAR, "arr", 5, 4),
+                        [Token(TokenType.FLOATLIT, "2.5", 6, 9)]),
+        ]
+        self.assertSemanticError(
+            statements, "value 2.5 does not match the type of 'arr' (int)",
+            statements[1].values[0])
 
 
 # =====================================================================
 # End-to-end tests
 # Run whole programs through main.check_source(), including the files
-# in examples/. These need the lexer, so they will fail until lexer.py
-# is written.
+# in examples/, using the real lexer, parser, and semantic checker.
 # =====================================================================
 
 class TestEndToEnd(unittest.TestCase):
 
+    examples = Path(__file__).resolve().parent / "examples"
+
     def test_pdf_example_is_valid(self):
         """check_source(PDF_EXAMPLE) == "valid"."""
-        self.skipTest("End-to-end tests not written yet")
+        for semantic in [False, True]:
+            with self.subTest(semantic=semantic):
+                self.assertEqual(check_source(PDF_EXAMPLE, semantic=semantic), "valid")
 
     def test_valid_example_files(self):
         """Every examples/valid_*.txt file gives "valid"."""
-        self.skipTest("End-to-end tests not written yet")
+        paths = sorted(self.examples.glob("valid_*.txt"))
+        self.assertTrue(paths, "No valid example files found")
+        for path in paths:
+            for semantic in [False, True]:
+                with self.subTest(file=path.name, semantic=semantic):
+                    self.assertEqual(check_source(path.read_text(encoding="utf-8"),
+                                                  semantic=semantic), "valid")
 
     def test_invalid_example_files(self):
         """Every examples/invalid_*.txt file gives an error message (not "valid")."""
-        self.skipTest("End-to-end tests not written yet")
+        paths = sorted(self.examples.glob("invalid_*.txt"))
+        self.assertTrue(paths, "No invalid example files found")
+        for path in paths:
+            with self.subTest(file=path.name):
+                result = check_source(path.read_text(encoding="utf-8"), semantic=True)
+                self.assertRegex(result, r"^(Lexical|Syntax|Semantic) error at line \d+, column \d+: ")
 
     def test_error_labels(self):
         """Messages start with Lexical error / Syntax error / Semantic error as appropriate."""
-        self.skipTest("End-to-end tests not written yet")
+        cases = [
+            ("int arr[1];\n@", "Lexical error at line 2, column 1: unexpected character '@'"),
+            ("int arr[1]\narr = {1};", "Syntax error at line 2, column 1: expected ';' but found 'arr'"),
+            ("\narr = {1};", "Semantic error at line 2, column 1: array 'arr' is used before it is declared"),
+            ("int arr[1];\nfloat arr[2];", "Semantic error at line 2, column 7: array 'arr' is already declared"),
+            ("int arr[1];\narr = {1, 2};", "Semantic error at line 2, column 11: too many values: 'arr' has size 1"),
+            ("int arr[1];\narr[1] = 2;", "Semantic error at line 2, column 5: index 1 is out of bounds for 'arr' (size 1)"),
+            ('int arr[1];\narr[0] = "bad";', 'Semantic error at line 2, column 10: value "bad" does not match the type of \'arr\' (int)'),
+        ]
+        for source, expected in cases:
+            with self.subTest(source=source):
+                self.assertEqual(check_source(source, semantic=True), expected)
+
+    def test_semantic_checks_are_optional(self):
+        for source in ["ghost = {1};", "int a[1]; int a[2];",
+                       "int a[1]; a = {1, 2};", "int a[1]; a[1] = 2;",
+                       'int a[1]; a[0] = "bad";']:
+            with self.subTest(source=source):
+                self.assertEqual(check_source(source), "valid")
+                self.assertTrue(check_source(source, semantic=True).startswith("Semantic error"))
+
+    def test_earlier_stages_run_before_semantic_checks(self):
+        self.assertTrue(check_source("ghost = {1}; @", semantic=True).startswith("Lexical error"))
+        self.assertTrue(check_source("ghost = {1}; int a[1]", semantic=True).startswith("Syntax error"))
+
+    def test_programs_do_not_share_declarations(self):
+        self.assertEqual(check_source("int arr[1];", semantic=True), "valid")
+        self.assertTrue(check_source("arr = {1};", semantic=True).startswith("Semantic error"))
+        self.assertEqual(check_source("int arr[1];", semantic=True), "valid")
+
+    def test_empty_program_is_a_syntax_error(self):
+        for source in ["", " \n\t"]:
+            with self.subTest(source=source):
+                self.assertTrue(check_source(source, semantic=True).startswith("Syntax error"))
+
+    def test_command_line_output_and_exit_codes(self):
+        script = self.examples.parent / "main.py"
+        cases = [
+            ([], 0, "valid"),
+            (["--semantic"], 0, "valid"),
+            ([str(self.examples / "valid_basic.txt"), "--semantic"], 0, "valid"),
+            ([str(self.examples / "invalid_undeclared.txt")], 0, "valid"),
+            ([str(self.examples / "invalid_undeclared.txt"), "--semantic"], 1, "Semantic error"),
+            ([str(self.examples / "invalid_syntax.txt")], 1, "Syntax error"),
+            ([str(self.examples / "invalid_lexical.txt")], 1, "Lexical error"),
+        ]
+        for args, exit_code, expected in cases:
+            with self.subTest(args=args):
+                result = subprocess.run([sys.executable, str(script), *args],
+                                        capture_output=True, text=True, timeout=10)
+                self.assertEqual(result.returncode, exit_code, result.stderr)
+                self.assertEqual(result.stderr, "")
+                last_line = result.stdout.strip().splitlines()[-1]
+                if expected == "valid":
+                    self.assertEqual(last_line, expected)
+                else:
+                    self.assertTrue(last_line.startswith(expected), last_line)
 
 
 if __name__ == "__main__":
     unittest.main()
-    

@@ -1,0 +1,2 @@
+string names[2];
+names = {"Ada", 42};

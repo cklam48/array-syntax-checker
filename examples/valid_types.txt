@@ -1,0 +1,9 @@
+int counts[3];
+float prices[4];
+string names[2];
+counts = {1, 2, 3};
+prices = {2, 3.50, 4.25};
+names = {"Ada", "Grace Hopper"};
+counts[0] = 10;
+prices[3] = 5;
+names[1] = "Katherine Johnson";
