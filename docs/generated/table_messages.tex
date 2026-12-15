@@ -1,0 +1,31 @@
+1 & \textit{(empty)} & Syntax 1, 1: expected a statement (a type like 'int', or an array name) but found end of input \\
+2 & \texttt{;} & Syntax 1, 1: expected a statement (a type like 'int', or an array name) but found ';' \\
+3 & \texttt{a} & Syntax 1, 2: expected '=' or '[' after the array name but found end of input \\
+10 & \texttt{a = }\texttt{\{}$^{5000}$\texttt{1}\texttt{\}}$^{5000}$\texttt{;} & Error: braces are nested too deeply for this implementation \\
+11 & \texttt{a = \{\{1\};} & Syntax 1, 9: expected ',' or '\}' but found ';' \\
+12 & \texttt{a = \{1\}\};} & Syntax 1, 8: expected ';' but found '\}' \\
+13 & \texttt{a = \{1, 2,\};} & Syntax 1, 11: expected a value or '\{' but found '\}' \\
+14 & \texttt{a = \{\};} & Syntax 1, 6: expected a value or '\{' but found '\}' \\
+15 & \texttt{a = \{1 2\};} & Syntax 1, 8: expected ',' or '\}' but found '2' \\
+16 & \texttt{int arr[5]$\hookleftarrow$\,arr[2] = 10;} & Syntax 2, 1: expected ';' but found 'arr' \\
+17 & \texttt{int a[2.5];} & Syntax 1, 7: expected a whole-number array size but found '2.5' \\
+18 & \texttt{a[0] = -1;} & Lexical 1, 8: unexpected character '-' \\
+19 & \texttt{s = \{"abc\};} & Lexical 1, 6: string is missing its closing quote \\
+20 & \texttt{int arr[3];$\hookleftarrow$\,arr(0) = 1;} & Lexical 2, 4: unexpected character '(' \\
+21 & \texttt{double arr[3];} & Syntax 1, 8: expected '=' or '[' after the array name but found 'arr' \\
+22 & \texttt{a[0] = \{1\};} & Syntax 1, 8: expected a value (a number or a string) but found '\{' \\
+23 & \texttt{int a[2][3;} & Syntax 1, 11: expected ']' but found ';' \\
+24 & \texttt{int int[2];} & Syntax 1, 5: expected an array name but found 'int' \\
+25 & \texttt{a[1] = ;} & Syntax 1, 8: expected a value (a number or a string) but found ';' \\
+27 & \texttt{a = \{1\};$\hookleftarrow$\,int a[1];} & Semantic 1, 1: array 'a' is used before it is declared \\
+28 & \texttt{int a[2];$\hookleftarrow$\,float a[3];} & Semantic 2, 7: array 'a' is already declared \\
+29 & \texttt{int a[2];$\hookleftarrow$\,a = \{1, 2, 3\};} & Semantic 2, 12: too many values: 'a' has size 2 \\
+31 & \texttt{int a[2];$\hookleftarrow$\,a[2] = 1;} & Semantic 2, 3: index 2 is out of bounds for 'a' (size 2) \\
+32 & \texttt{string s[2];$\hookleftarrow$\,s = \{"Ada", 42\};} & Semantic 2, 13: value 42 does not match the type of 's' (string) \\
+34 & \texttt{int m[2][2];$\hookleftarrow$\,m = \{\{1\}, \{2\}, \{3\}\};} & Semantic 2, 16: too many values: 'm' has size 2 \\
+35 & \texttt{int m[2][2];$\hookleftarrow$\,m = \{1, 2\};} & Semantic 2, 6: value 1 needs another level of braces: 'm' has 2 dimensions \\
+36 & \texttt{int a[2];$\hookleftarrow$\,a = \{\{1\}\};} & Semantic 2, 6: too many levels of braces: 'a' has 1 dimension \\
+37 & \texttt{int m[2][2];$\hookleftarrow$\,m[1] = 5;} & Semantic 2, 1: 'm' has 2 dimensions but 1 index was given \\
+38 & \texttt{int m[2][3];$\hookleftarrow$\,m[1][3] = 0;} & Semantic 2, 6: index 3 is out of bounds for 'm' (size 3) \\
+39 & \texttt{int z[0];$\hookleftarrow$\,z[0] = 1;} & Semantic 2, 3: index 0 is out of bounds for 'z' (size 0) \\
+40 & \texttt{ghost = \{1\};$\hookleftarrow$\,int a[1]} & Syntax 2, 9: expected ';' but found end of input \\

@@ -1,0 +1,116 @@
+test_command_line_output_and_exit_codes (tests.test_checker.TestEndToEnd.test_command_line_output_and_exit_codes) ... ok
+test_earlier_stages_run_before_semantic_checks (tests.test_checker.TestEndToEnd.test_earlier_stages_run_before_semantic_checks) ... ok
+test_empty_program_is_a_syntax_error (tests.test_checker.TestEndToEnd.test_empty_program_is_a_syntax_error) ... ok
+test_error_labels (tests.test_checker.TestEndToEnd.test_error_labels)
+Messages start with Lexical error / Syntax error / Semantic error as appropriate. ... ok
+test_invalid_example_files (tests.test_checker.TestEndToEnd.test_invalid_example_files)
+Every examples/invalid_*.txt file gives an error message (not "valid"). ... ok
+test_nesting_deeper_than_the_python_stack (tests.test_checker.TestEndToEnd.test_nesting_deeper_than_the_python_stack)
+The grammar allows any depth; the implementation has a limit (see report). ... ok
+test_pdf_example_is_valid (tests.test_checker.TestEndToEnd.test_pdf_example_is_valid)
+check_source(PDF_EXAMPLE) == "valid". ... ok
+test_programs_do_not_share_declarations (tests.test_checker.TestEndToEnd.test_programs_do_not_share_declarations) ... ok
+test_semantic_checks_are_optional (tests.test_checker.TestEndToEnd.test_semantic_checks_are_optional) ... ok
+test_valid_example_files (tests.test_checker.TestEndToEnd.test_valid_example_files)
+Every examples/valid_*.txt file gives "valid". ... ok
+test_both_grammar_files_define_the_same_language (tests.test_checker.TestGrammarModel.test_both_grammar_files_define_the_same_language)
+Every token string up to length 12 is in both languages or neither. ... ok
+test_every_production_appears_in_a_parser_docstring (tests.test_checker.TestGrammarModel.test_every_production_appears_in_a_parser_docstring)
+Each rule of G is written, exactly, in the docstring of the method that parses it. ... ok
+test_ll1_grammar_has_no_conflicts (tests.test_checker.TestGrammarModel.test_ll1_grammar_has_no_conflicts) ... ok
+test_parser_accepts_every_short_string_of_the_grammar (tests.test_checker.TestGrammarModel.test_parser_accepts_every_short_string_of_the_grammar)
+Every token string of length <= 10 in L(G) parses (with the token-list helper). ... ok
+test_ends_with_one_eof (tests.test_checker.TestLexer.test_ends_with_one_eof)
+Every token list ends with exactly one EOF, including for empty input. ... ok
+test_identifiers (tests.test_checker.TestLexer.test_identifiers)
+arr, _tmp, list2 -> VAR. A keyword inside a longer word (e.g. 'integer') is VAR. ... ok
+test_keywords (tests.test_checker.TestLexer.test_keywords)
+int, float, string -> INT, FLOAT, STRING. ... ok
+test_lexer_output_parses (tests.test_checker.TestLexer.test_lexer_output_parses)
+The real lexer's tokens work with the parser (PDF example from the instructions). ... ok
+test_line_and_column_positions (tests.test_checker.TestLexer.test_line_and_column_positions)
+The example in Lexer.tokenize()'s docstring, plus a multi-line program. ... ok
+test_no_spaces_needed (tests.test_checker.TestLexer.test_no_spaces_needed)
+'int a[2];' gives the same token types as 'int a [ 2 ] ;'. ... ok
+test_number_then_letters_splits (tests.test_checker.TestLexer.test_number_then_letters_splits)
+'2abc' is INTLIT 2 then VAR abc (names can't start with a digit). ... ok
+test_numbers (tests.test_checker.TestLexer.test_numbers)
+5 -> INTLIT, 3.14 -> FLOATLIT. ... ok
+test_other_bad_characters (tests.test_checker.TestLexer.test_other_bad_characters)
+Negative numbers, a trailing '.', and non-ASCII letters are all lexical errors. ... ok
+test_strings (tests.test_checker.TestLexer.test_strings)
+"hi" -> STRLIT with lexeme '"hi"' (quotes kept). ... ok
+test_symbols (tests.test_checker.TestLexer.test_symbols)
+[ ] { } = , ; -> their TokenTypes. ... ok
+test_unclosed_string (tests.test_checker.TestLexer.test_unclosed_string)
+'"abc' -> LexError "string is missing its closing quote". ... ok
+test_unexpected_character (tests.test_checker.TestLexer.test_unexpected_character)
+'@' -> LexError "unexpected character '@'" at its line and column. ... ok
+test_access_fields (tests.test_checker.TestParser.test_access_fields) ... ok
+test_all_three_types (tests.test_checker.TestParser.test_all_three_types) ... ok
+test_assign_with_mixed_value_kinds (tests.test_checker.TestParser.test_assign_with_mixed_value_kinds)
+Mixing kinds is valid syntax. Type matching is a semantic check. ... ok
+test_assign_with_one_value (tests.test_checker.TestParser.test_assign_with_one_value) ... ok
+test_decimal_index (tests.test_checker.TestParser.test_decimal_index) ... ok
+test_decimal_size (tests.test_checker.TestParser.test_decimal_size) ... ok
+test_declaration_fields (tests.test_checker.TestParser.test_declaration_fields) ... ok
+test_declaration_without_name (tests.test_checker.TestParser.test_declaration_without_name) ... ok
+test_deep_nesting_parses (tests.test_checker.TestParser.test_deep_nesting_parses) ... ok
+test_empty_braces (tests.test_checker.TestParser.test_empty_braces) ... ok
+test_empty_nested_braces (tests.test_checker.TestParser.test_empty_nested_braces) ... ok
+test_empty_program (tests.test_checker.TestParser.test_empty_program) ... ok
+test_error_reports_position_of_bad_token (tests.test_checker.TestParser.test_error_reports_position_of_bad_token) ... ok
+test_extra_semicolon (tests.test_checker.TestParser.test_extra_semicolon) ... ok
+test_missing_bracket_in_second_dimension (tests.test_checker.TestParser.test_missing_bracket_in_second_dimension) ... ok
+test_missing_closing_brace (tests.test_checker.TestParser.test_missing_closing_brace) ... ok
+test_missing_comma (tests.test_checker.TestParser.test_missing_comma) ... ok
+test_missing_semicolon_at_end (tests.test_checker.TestParser.test_missing_semicolon_at_end) ... ok
+test_missing_semicolon_between_statements (tests.test_checker.TestParser.test_missing_semicolon_between_statements) ... ok
+test_missing_value_in_access (tests.test_checker.TestParser.test_missing_value_in_access) ... ok
+test_mixed_values_and_lists_are_valid_syntax (tests.test_checker.TestParser.test_mixed_values_and_lists_are_valid_syntax)
+Whether the shape fits the array is a semantic check. ... ok
+test_multi_dimensional_declaration_and_access (tests.test_checker.TestParser.test_multi_dimensional_declaration_and_access) ... ok
+test_name_followed_by_neither_equals_nor_bracket (tests.test_checker.TestParser.test_name_followed_by_neither_equals_nor_bracket) ... ok
+test_nested_initializer (tests.test_checker.TestParser.test_nested_initializer) ... ok
+test_nested_list_not_allowed_in_access (tests.test_checker.TestParser.test_nested_list_not_allowed_in_access) ... ok
+test_pdf_example_in_its_original_order (tests.test_checker.TestParser.test_pdf_example_in_its_original_order)
+Decl, Access, Assign: the order used by the example in the instructions. ... ok
+test_statement_starting_with_number (tests.test_checker.TestParser.test_statement_starting_with_number) ... ok
+test_statements_in_any_order_and_any_number (tests.test_checker.TestParser.test_statements_in_any_order_and_any_number) ... ok
+test_token_list_must_end_with_eof (tests.test_checker.TestParser.test_token_list_must_end_with_eof) ... ok
+test_trailing_comma (tests.test_checker.TestParser.test_trailing_comma) ... ok
+test_unbalanced_braces (tests.test_checker.TestParser.test_unbalanced_braces) ... ok
+test_undeclared_array_is_still_valid_syntax (tests.test_checker.TestParser.test_undeclared_array_is_still_valid_syntax)
+Declare-before-use is a semantic rule, so the parser accepts this. ... ok
+test_unknown_type_word (tests.test_checker.TestParser.test_unknown_type_word)
+'double' isn't a keyword, so it reads as an array name followed by 'arr'. ... ok
+test_checks_every_list_value (tests.test_checker.TestSemantic.test_checks_every_list_value) ... ok
+test_declared_twice (tests.test_checker.TestSemantic.test_declared_twice) ... ok
+test_each_index_checked_against_its_own_dimension (tests.test_checker.TestSemantic.test_each_index_checked_against_its_own_dimension) ... ok
+test_extra_level_of_braces (tests.test_checker.TestSemantic.test_extra_level_of_braces) ... ok
+test_first_bad_statement_is_reported (tests.test_checker.TestSemantic.test_first_bad_statement_is_reported) ... ok
+test_four_dimensions (tests.test_checker.TestSemantic.test_four_dimensions) ... ok
+test_index_out_of_bounds (tests.test_checker.TestSemantic.test_index_out_of_bounds)
+Index == size fails; index == size - 1 passes. ... ok
+test_missing_level_of_braces (tests.test_checker.TestSemantic.test_missing_level_of_braces) ... ok
+test_multiple_arrays_and_repeated_assignments (tests.test_checker.TestSemantic.test_multiple_arrays_and_repeated_assignments) ... ok
+test_preserves_original_token_positions (tests.test_checker.TestSemantic.test_preserves_original_token_positions) ... ok
+test_size_and_bounds_checked_before_value_types (tests.test_checker.TestSemantic.test_size_and_bounds_checked_before_value_types) ... ok
+test_too_many_rows_and_too_many_columns (tests.test_checker.TestSemantic.test_too_many_rows_and_too_many_columns) ... ok
+test_too_many_values (tests.test_checker.TestSemantic.test_too_many_values)
+Also check that exactly `size` values is allowed, and fewer is allowed. ... ok
+test_type_checked_inside_nested_lists (tests.test_checker.TestSemantic.test_type_checked_inside_nested_lists) ... ok
+test_type_mismatch (tests.test_checker.TestSemantic.test_type_mismatch)
+int/float/string rules, including that float accepts integers. ... ok
+test_used_before_declared (tests.test_checker.TestSemantic.test_used_before_declared) ... ok
+test_valid_program_passes (tests.test_checker.TestSemantic.test_valid_program_passes)
+The PDF example should raise nothing. ... ok
+test_valid_two_dimensional_program (tests.test_checker.TestSemantic.test_valid_two_dimensional_program) ... ok
+test_wrong_number_of_indexes (tests.test_checker.TestSemantic.test_wrong_number_of_indexes) ... ok
+test_zero_size_array (tests.test_checker.TestSemantic.test_zero_size_array)
+Zero-sized declarations are allowed, but no value or index fits. ... ok
+
+----------------------------------------------------------------------
+Ran 80 tests in 0.473s
+
+OK

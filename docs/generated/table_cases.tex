@@ -1,0 +1,40 @@
+1 & S & \textit{(empty)} & Syntax error & Syntax error & \checkmark & Empty string is not in the language \\
+2 & S & \texttt{;} & Syntax error & Syntax error & \checkmark & One-symbol string \\
+3 & S & \texttt{a} & Syntax error & Syntax error & \checkmark & Shortest rejected string that starts like a statement \\
+4 & S & \texttt{a=\{1\};} & accept & accept & \checkmark & Shortest accepted string (6 tokens) \\
+5 & M & \texttt{int arr[5];$\hookleftarrow$\,arr[2] = 10;$\hookleftarrow$\,arr = \{1, 2, 3, 4, 5\};} & accept & accept & \checkmark & Example program from the project instructions \\
+6 & M & \texttt{int arr[5];$\hookleftarrow$\,arr = \{1, 2, 3, 4, 5\};$\hookleftarrow$\,arr[2] = 10;} & accept & accept & \checkmark & Statement order of the original Program rule \\
+7 & M & \texttt{int m[2][3];$\hookleftarrow$\,m = \{\{1, 2, 3\}, \{4, 5, 6\}\};$\hookleftarrow$\,m[1][2] = 0;} & accept & accept & \checkmark & Two dimensions, nesting depth 2 \\
+8 & M & \texttt{int h[2][2][2][2];$\hookleftarrow$\,h = \{\{\{\{1, 2\}, \{3, 4\}\}, \{\{5, 6\}\}\}, \{\{\{7\}\}\}\};$\hookleftarrow$\,h[1][1][1][1] = 8;} & accept & accept & \checkmark & Four dimensions, nesting depth 4 (stack past depth 3) \\
+9 & S & \texttt{a = }\texttt{\{}$^{20}$\texttt{1}\texttt{\}}$^{20}$\texttt{;} & accept & accept & \checkmark & Nesting depth 20 \\
+10 & S & \texttt{a = }\texttt{\{}$^{5000}$\texttt{1}\texttt{\}}$^{5000}$\texttt{;} & accept & reject (limit) & $\times$ & Nesting depth 5000 (in L(G) at any depth) \\
+11 & S & \texttt{a = \{\{1\};} & Syntax error & Syntax error & \checkmark & Unbalanced braces: one '\}' missing \\
+12 & S & \texttt{a = \{1\}\};} & Syntax error & Syntax error & \checkmark & Unbalanced braces: one '\}' too many \\
+13 & S & \texttt{a = \{1, 2,\};} & Syntax error & Syntax error & \checkmark & Trailing comma (one symbol from valid) \\
+14 & S & \texttt{a = \{\};} & Syntax error & Syntax error & \checkmark & Empty braces \\
+15 & S & \texttt{a = \{1 2\};} & Syntax error & Syntax error & \checkmark & Missing comma (one symbol from valid) \\
+16 & S & \texttt{int arr[5]$\hookleftarrow$\,arr[2] = 10;} & Syntax error & Syntax error & \checkmark & Missing ';' between statements \\
+17 & S & \texttt{int a[2.5];} & Syntax error & Syntax error & \checkmark & Decimal array size \\
+18 & S & \texttt{a[0] = -1;} & Lexical error & Lexical error & \checkmark & Negative numbers are not tokens \\
+19 & S & \texttt{s = \{"abc\};} & Lexical error & Lexical error & \checkmark & Unclosed string literal \\
+20 & S & \texttt{int arr[3];$\hookleftarrow$\,arr(0) = 1;} & Lexical error & Lexical error & \checkmark & Parentheses instead of brackets \\
+21 & S & \texttt{double arr[3];} & Syntax error & Syntax error & \checkmark & Unknown type name \\
+22 & S & \texttt{a[0] = \{1\};} & Syntax error & Syntax error & \checkmark & Braces are not allowed in an element assignment \\
+23 & S & \texttt{int a[2][3;} & Syntax error & Syntax error & \checkmark & Missing ']' in the second dimension \\
+24 & S & \texttt{int int[2];} & Syntax error & Syntax error & \checkmark & Keyword used as an array name \\
+25 & S & \texttt{a[1] = ;} & Syntax error & Syntax error & \checkmark & Missing value (one symbol from valid) \\
+26 & S & \texttt{int a[1];$\hookleftarrow$\,a = \{\{1\}\};} & accept & accept & \checkmark & Wrong shape is still valid syntax (semantic check) \\
+27 & M & \texttt{a = \{1\};$\hookleftarrow$\,int a[1];} & Semantic error & Semantic error & \checkmark & Use before declaration \\
+28 & M & \texttt{int a[2];$\hookleftarrow$\,float a[3];} & Semantic error & Semantic error & \checkmark & Redeclaration \\
+29 & M & \texttt{int a[2];$\hookleftarrow$\,a = \{1, 2, 3\};} & Semantic error & Semantic error & \checkmark & One value more than the size \\
+30 & M & \texttt{int a[2];$\hookleftarrow$\,a = \{1, 2\};$\hookleftarrow$\,a[1] = 5;} & accept & accept & \checkmark & Boundary: exactly size values, largest index \\
+31 & M & \texttt{int a[2];$\hookleftarrow$\,a[2] = 1;} & Semantic error & Semantic error & \checkmark & Boundary: index equal to size \\
+32 & M & \texttt{string s[2];$\hookleftarrow$\,s = \{"Ada", 42\};} & Semantic error & Semantic error & \checkmark & Integer in a string array \\
+33 & M & \texttt{float f[2];$\hookleftarrow$\,f = \{1, 2.5\};} & accept & accept & \checkmark & float arrays accept integers \\
+34 & M & \texttt{int m[2][2];$\hookleftarrow$\,m = \{\{1\}, \{2\}, \{3\}\};} & Semantic error & Semantic error & \checkmark & Too many rows in a 2-D initializer \\
+35 & M & \texttt{int m[2][2];$\hookleftarrow$\,m = \{1, 2\};} & Semantic error & Semantic error & \checkmark & Nesting shallower than the dimensions \\
+36 & M & \texttt{int a[2];$\hookleftarrow$\,a = \{\{1\}\};} & Semantic error & Semantic error & \checkmark & Nesting deeper than the dimensions \\
+37 & M & \texttt{int m[2][2];$\hookleftarrow$\,m[1] = 5;} & Semantic error & Semantic error & \checkmark & Too few indexes \\
+38 & M & \texttt{int m[2][3];$\hookleftarrow$\,m[1][3] = 0;} & Semantic error & Semantic error & \checkmark & Second index checked against second dimension \\
+39 & M & \texttt{int z[0];$\hookleftarrow$\,z[0] = 1;} & Semantic error & Semantic error & \checkmark & Boundary: zero-size array \\
+40 & M & \texttt{ghost = \{1\};$\hookleftarrow$\,int a[1]} & Syntax error & Syntax error & \checkmark & Syntax errors are reported before semantic ones \\
