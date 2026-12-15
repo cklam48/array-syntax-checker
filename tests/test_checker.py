@@ -1,7 +1,7 @@
 """Unit tests for the array syntax checker.
 
-Run all tests:       py -m unittest tests -v
-Run one test class:  py -m unittest tests.TestParser -v
+Run all tests (from the repository root):   py -m unittest -v
+Run one test class:  py -m unittest tests.test_checker.TestParser -v
 
 One test class per module. Edit only your own class.
 Placeholder tests call self.skipTest(...). Replace that line with real
@@ -13,7 +13,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from ast_nodes import ArrayAccess, ArrayAssign, ArrayDecl
+from ast_nodes import ArrayAccess, ArrayAssign, ArrayDecl, InitList
 from errors import LexError, ParseError, SemanticError
 from lexer import Lexer
 from main import PDF_EXAMPLE, check_source
@@ -76,7 +76,7 @@ class TestParser(unittest.TestCase):
         [decl] = parse("float prices [ 10 ] ;")
         self.assertEqual(decl.type_token.type, TokenType.FLOAT)
         self.assertEqual(decl.name_token.lexeme, "prices")
-        self.assertEqual(decl.size_token.lexeme, "10")
+        self.assertEqual([t.lexeme for t in decl.size_tokens], ["10"])
 
     def test_all_three_types(self):
         statements = parse("int a [ 1 ] ; float b [ 1 ] ; string c [ 1 ] ;")
@@ -96,7 +96,7 @@ class TestParser(unittest.TestCase):
     def test_access_fields(self):
         [access] = parse('names [ 0 ] = "Ann" ;')
         self.assertEqual(access.name_token.lexeme, "names")
-        self.assertEqual(access.index_token.lexeme, "0")
+        self.assertEqual([t.lexeme for t in access.index_tokens], ["0"])
         self.assertEqual(access.value_token.type, TokenType.STRLIT)
 
     def test_undeclared_array_is_still_valid_syntax(self):
@@ -163,6 +163,46 @@ class TestParser(unittest.TestCase):
             parse("int arr [ 5 ] ; arr = { } ;")
         error = context.exception
         self.assertEqual((error.line, error.col), (1, 10))   # the '}' is token 10
+
+    # ----- nested arrays ---------------------------------------------------
+
+    def test_multi_dimensional_declaration_and_access(self):
+        [decl, access] = parse("int grid [ 2 ] [ 3 ] ; grid [ 1 ] [ 0 ] = 4 ;")
+        self.assertEqual([t.lexeme for t in decl.size_tokens], ["2", "3"])
+        self.assertEqual([t.lexeme for t in access.index_tokens], ["1", "0"])
+
+    def test_nested_initializer(self):
+        [assign] = parse("grid = { { 1 , 2 } , { 3 } } ;")
+        self.assertEqual(len(assign.values), 2)
+        self.assertTrue(all(isinstance(v, InitList) for v in assign.values))
+        self.assertEqual([v.lexeme for v in assign.values[0].items], ["1", "2"])
+
+    def test_mixed_values_and_lists_are_valid_syntax(self):
+        """Whether the shape fits the array is a semantic check."""
+        [assign] = parse("a = { 1 , { 2 } } ;")
+        self.assertIsInstance(assign.values[1], InitList)
+
+    def test_deep_nesting_parses(self):
+        depth = 50
+        [assign] = parse("a = " + "{ " * depth + "1 " + "} " * depth + ";")
+        level = assign.init
+        for _ in range(depth - 1):
+            level = level.items[0]
+        self.assertEqual(level.items[0].lexeme, "1")
+
+    def test_unbalanced_braces(self):
+        self.assertParseError("a = { { 1 } ;", "expected ',' or '}' but found ';'")
+        self.assertParseError("a = { 1 } } ;", "expected ';' but found '}'")
+
+    def test_empty_nested_braces(self):
+        self.assertParseError("a = { { } } ;", "expected a value or '{' but found '}'")
+
+    def test_nested_list_not_allowed_in_access(self):
+        self.assertParseError("a [ 0 ] = { 1 } ;", "expected a value (a number or a string) but found '{'")
+
+    def test_missing_bracket_in_second_dimension(self):
+        self.assertParseError("int a [ 2 ] [ 3 ;", "expected ']' but found ';'")
+
 
     def test_token_list_must_end_with_eof(self):
         with self.assertRaises(ValueError):
@@ -349,7 +389,7 @@ class TestSemantic(unittest.TestCase):
                 statements = parse(f"int arr [ 2 ] ; arr [ {index} ] = 1 ;")
                 self.assertSemanticError(
                     statements, f"index {index} is out of bounds for 'arr' (size 2)",
-                    statements[1].index_token)
+                    statements[1].index_tokens[0])
 
     def test_type_mismatch(self):
         """int/float/string rules, including that float accepts integers."""
@@ -383,7 +423,7 @@ class TestSemantic(unittest.TestCase):
                                  statements[1].values[0])
         statements = parse("int arr [ 0 ] ; arr [ 0 ] = 1 ;")
         self.assertSemanticError(statements, "index 0 is out of bounds for 'arr' (size 0)",
-                                 statements[1].index_token)
+                                 statements[1].index_tokens[0])
 
     def test_multiple_arrays_and_repeated_assignments(self):
         statements = parse(
@@ -395,7 +435,7 @@ class TestSemantic(unittest.TestCase):
     def test_first_bad_statement_is_reported(self):
         statements = parse('int arr [ 1 ] ; arr [ 1 ] = 2 ; ghost = { "bad" } ;')
         self.assertSemanticError(statements, "index 1 is out of bounds for 'arr' (size 1)",
-                                 statements[1].index_token)
+                                 statements[1].index_tokens[0])
 
     def test_size_and_bounds_checked_before_value_types(self):
         statements = parse('int arr [ 1 ] ; arr = { "bad" , 2 } ;')
@@ -403,15 +443,65 @@ class TestSemantic(unittest.TestCase):
                                  statements[1].values[1])
         statements = parse('int arr [ 1 ] ; arr [ 1 ] = "bad" ;')
         self.assertSemanticError(statements, "index 1 is out of bounds for 'arr' (size 1)",
-                                 statements[1].index_token)
+                                 statements[1].index_tokens[0])
+
+    # ----- nested arrays ---------------------------------------------------
+
+    def test_valid_two_dimensional_program(self):
+        statements = parse("int g [ 2 ] [ 3 ] ; g = { { 1 , 2 , 3 } , { 4 } } ; g [ 1 ] [ 2 ] = 9 ;")
+        self.assertIsNone(SemanticChecker().check(statements))
+
+    def test_too_many_rows_and_too_many_columns(self):
+        statements = parse("int g [ 2 ] [ 2 ] ; g = { { 1 } , { 2 } , { 3 } } ;")
+        self.assertSemanticError(statements, "too many values: 'g' has size 2",
+                                 statements[1].values[2].brace_token)
+        statements = parse("int g [ 2 ] [ 2 ] ; g = { { 1 , 2 , 3 } } ;")
+        self.assertSemanticError(statements, "too many values: 'g' has size 2",
+                                 statements[1].values[0].items[2])
+
+    def test_missing_level_of_braces(self):
+        statements = parse("int g [ 2 ] [ 2 ] ; g = { 1 , 2 } ;")
+        self.assertSemanticError(
+            statements, "value 1 needs another level of braces: 'g' has 2 dimensions",
+            statements[1].values[0])
+
+    def test_extra_level_of_braces(self):
+        statements = parse("int a [ 2 ] ; a = { { 1 } } ;")
+        self.assertSemanticError(
+            statements, "too many levels of braces: 'a' has 1 dimension",
+            statements[1].values[0].brace_token)
+
+    def test_wrong_number_of_indexes(self):
+        statements = parse("int g [ 2 ] [ 2 ] ; g [ 1 ] = 5 ;")
+        self.assertSemanticError(statements, "'g' has 2 dimensions but 1 index was given",
+                                 statements[1].name_token)
+        statements = parse("int a [ 2 ] ; a [ 0 ] [ 0 ] = 5 ;")
+        self.assertSemanticError(statements, "'a' has 1 dimension but 2 indexes were given",
+                                 statements[1].name_token)
+
+    def test_each_index_checked_against_its_own_dimension(self):
+        statements = parse("int g [ 2 ] [ 5 ] ; g [ 1 ] [ 4 ] = 1 ; g [ 4 ] [ 1 ] = 1 ;")
+        self.assertSemanticError(statements, "index 4 is out of bounds for 'g' (size 2)",
+                                 statements[2].index_tokens[0])
+
+    def test_type_checked_inside_nested_lists(self):
+        statements = parse('float g [ 1 ] [ 2 ] ; g = { { 1 , "x" } } ;')
+        self.assertSemanticError(statements, 'value "x" does not match the type of \'g\' (float)',
+                                 statements[1].values[0].items[1])
+
+    def test_four_dimensions(self):
+        statements = parse("int h [ 2 ] [ 2 ] [ 2 ] [ 2 ] ; h = { { { { 1 , 2 } } } } ; h [ 1 ] [ 1 ] [ 1 ] [ 1 ] = 3 ;")
+        self.assertIsNone(SemanticChecker().check(statements))
+
 
     def test_preserves_original_token_positions(self):
         statements = [
             ArrayDecl(Token(TokenType.INT, "int", 2, 3),
                       Token(TokenType.VAR, "arr", 2, 7),
-                      Token(TokenType.INTLIT, "1", 2, 11)),
+                      [Token(TokenType.INTLIT, "1", 2, 11)]),
             ArrayAssign(Token(TokenType.VAR, "arr", 5, 4),
-                        [Token(TokenType.FLOATLIT, "2.5", 6, 9)]),
+                        InitList(Token(TokenType.LBRACE, "{", 6, 7),
+                                 [Token(TokenType.FLOATLIT, "2.5", 6, 9)])),
         ]
         self.assertSemanticError(
             statements, "value 2.5 does not match the type of 'arr' (int)",
@@ -426,7 +516,7 @@ class TestSemantic(unittest.TestCase):
 
 class TestEndToEnd(unittest.TestCase):
 
-    examples = Path(__file__).resolve().parent / "examples"
+    examples = Path(__file__).resolve().parent.parent / "examples"
 
     def test_pdf_example_is_valid(self):
         """check_source(PDF_EXAMPLE) == "valid"."""
@@ -490,8 +580,16 @@ class TestEndToEnd(unittest.TestCase):
             with self.subTest(source=source):
                 self.assertTrue(check_source(source, semantic=True).startswith("Syntax error"))
 
+    def test_nesting_deeper_than_the_python_stack(self):
+        """The grammar allows any depth; the implementation has a limit (see report)."""
+        depth = 5000
+        source = "int a[1]; a = " + "{" * depth + "1" + "}" * depth + ";"
+        self.assertEqual(check_source(source),
+                         "Error: braces are nested too deeply for this implementation")
+
+
     def test_command_line_output_and_exit_codes(self):
-        script = self.examples.parent / "main.py"
+        script = self.examples.parent / "src" / "main.py"
         cases = [
             ([], 0, "valid"),
             (["--semantic"], 0, "valid"),
@@ -512,6 +610,45 @@ class TestEndToEnd(unittest.TestCase):
                     self.assertEqual(last_line, expected)
                 else:
                     self.assertTrue(last_line.startswith(expected), last_line)
+
+
+# =====================================================================
+# Model tests: the parser follows the grammar files in model/
+# =====================================================================
+
+class TestGrammarModel(unittest.TestCase):
+
+    def setUp(self):
+        from grammar import load_models
+        self.g, self.g_ll1 = load_models()
+
+    def test_ll1_grammar_has_no_conflicts(self):
+        _, conflicts = self.g_ll1.ll1_table()
+        self.assertEqual(conflicts, [])
+
+    def test_both_grammar_files_define_the_same_language(self):
+        """Every token string up to length 12 is in both languages or neither."""
+        self.assertEqual(self.g.strings_up_to(12), self.g_ll1.strings_up_to(12))
+
+    def test_every_production_appears_in_a_parser_docstring(self):
+        """Each rule of G is written, exactly, in the docstring of the method that parses it."""
+        docs = " ".join(" ".join((getattr(Parser, name).__doc__ or "").split())
+                        for name in dir(Parser) if not name.startswith("__"))
+        for head, alternatives in self.g.productions.items():
+            rhs = " | ".join(" ".join(f"'{s}'" if self.g.is_terminal(s) else s for s in alt)
+                             for alt in alternatives)
+            with self.subTest(rule=head):
+                self.assertIn(f"{head} -> {rhs}", docs)
+
+    def test_parser_accepts_every_short_string_of_the_grammar(self):
+        """Every token string of length <= 10 in L(G) parses (with the token-list helper)."""
+        sample = {"var": "a", "intlit": "1", "floatlit": "2.5", "strlit": '"s"'}
+        strings = self.g.strings_up_to(10)
+        self.assertGreater(len(strings), 50)
+        for tokens in strings:
+            text = " ".join(sample.get(t, t) for t in tokens)
+            with self.subTest(text=text):
+                parse(text)
 
 
 if __name__ == "__main__":
