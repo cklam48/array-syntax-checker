@@ -1,0 +1,42 @@
+grammar.bnf: 12 nonterminals, 14 terminals, 22 productions
+grammar_ll1.bnf: 11 nonterminals, 14 terminals, 21 productions
+
+FIRST and FOLLOW sets of G' (grammar_ll1.bnf)
+  Program     FIRST = {float, int, string, var}   FOLLOW = {$}
+  StmtTail    FIRST = {float, int, string, var, ε}   FOLLOW = {$}
+  Stmt        FIRST = {float, int, string, var}   FOLLOW = {$, float, int, string, var}
+  VarTail     FIRST = {=, [}   FOLLOW = {$, float, int, string, var}
+  Subscripts  FIRST = {[}   FOLLOW = {;, =}
+  SubTail     FIRST = {[, ε}   FOLLOW = {;, =}
+  Init        FIRST = {{}   FOLLOW = {,, ;, }}
+  ElemTail    FIRST = {,, ε}   FOLLOW = {}}
+  Elem        FIRST = {floatlit, intlit, strlit, {}   FOLLOW = {,, }}
+  Type        FIRST = {float, int, string}   FOLLOW = {var}
+  Value       FIRST = {floatlit, intlit, strlit}   FOLLOW = {,, ;, }}
+
+LL(1) parse table of G' (every (nonterminal, token) pair not listed is a syntax error)
+  Program     on {var, int, float, string}  ->  Stmt StmtTail
+  StmtTail    on {var, int, float, string}  ->  Stmt StmtTail
+  StmtTail    on {$}  ->  ε
+  Stmt        on {var}  ->  var VarTail
+  Stmt        on {int, float, string}  ->  Type var Subscripts ;
+  VarTail     on {=}  ->  = Init ;
+  VarTail     on {[}  ->  Subscripts = Value ;
+  Subscripts  on {[}  ->  [ intlit ] SubTail
+  SubTail     on {;, =}  ->  ε
+  SubTail     on {[}  ->  Subscripts
+  Init        on {{}  ->  { Elem ElemTail }
+  ElemTail    on {}}  ->  ε
+  ElemTail    on {,}  ->  , Elem ElemTail
+  Elem        on {intlit, floatlit, strlit}  ->  Value
+  Elem        on {{}  ->  Init
+  Type        on {int}  ->  int
+  Type        on {float}  ->  float
+  Type        on {string}  ->  string
+  Value       on {intlit}  ->  intlit
+  Value       on {floatlit}  ->  floatlit
+  Value       on {strlit}  ->  strlit
+  32 of 165 cells select a production; the other 133 are error entries
+LL(1) conflicts: 0
+
+Token strings of length <= 12: |L(G)| = 423, |L(G')| = 423, equal: True

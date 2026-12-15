@@ -1,0 +1,18 @@
+# Grammar G' : the left-factored LL(1) form of G (model/grammar.bnf).
+#
+# Same language as G. Common prefixes are factored out and right recursion
+# is written with tail nonterminals, so one token of lookahead always picks
+# the production. ε is the empty string.
+# src/grammar.py builds the LL(1) parse table from this file (Table II).
+
+Program     -> Stmt StmtTail
+StmtTail    -> Stmt StmtTail | ε
+Stmt        -> Type 'var' Subscripts ';' | 'var' VarTail
+VarTail     -> '=' Init ';' | Subscripts '=' Value ';'
+Subscripts  -> '[' 'intlit' ']' SubTail
+SubTail     -> Subscripts | ε
+Init        -> '{' Elem ElemTail '}'
+ElemTail    -> ',' Elem ElemTail | ε
+Elem        -> Value | Init
+Type        -> 'int' | 'float' | 'string'
+Value       -> 'intlit' | 'floatlit' | 'strlit'

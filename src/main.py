@@ -1,9 +1,9 @@
 """Entry point: read a program, run each stage, print the result.
 
-Usage:
-    py main.py                          check the example program from the instructions
-    py main.py FILE                     check a file
-    py main.py FILE --semantic          also run the semantic checks
+Usage (from the repository root):
+    py src/main.py                      check the example program from the instructions
+    py src/main.py FILE                 check a file
+    py src/main.py FILE --semantic      also run the semantic checks
 """
 
 import argparse
@@ -33,6 +33,11 @@ def check_source(source: str, semantic: bool = False) -> str:
             SemanticChecker().check(statements)
     except CheckerError as error:
         return str(error)
+    except RecursionError:
+        # The grammar allows any nesting depth, but the recursive-descent
+        # parser keeps one Python stack frame per level, and Python's stack
+        # is limited (about 1000 frames by default). See the report, Sec. VI.
+        return "Error: braces are nested too deeply for this implementation"
     return "valid"
 
 
@@ -70,4 +75,3 @@ def main(argv=None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
-    

@@ -1,0 +1,19 @@
+# Grammar G for the array language (Table I of the report).
+#
+# Format: one nonterminal per line, alternatives separated by |.
+# Quoted symbols are terminals (token types from the lexer).
+# The first nonterminal is the start symbol.
+# src/grammar.py loads this file; the tests check that the parser follows it.
+
+Program     -> StmtList
+StmtList    -> Stmt | Stmt StmtList
+Stmt        -> ArrayDecl | ArrayAssign | ArrayAccess
+ArrayDecl   -> Type 'var' Subscripts ';'
+ArrayAssign -> 'var' '=' Init ';'
+ArrayAccess -> 'var' Subscripts '=' Value ';'
+Subscripts  -> '[' 'intlit' ']' | '[' 'intlit' ']' Subscripts
+Init        -> '{' ElemList '}'
+ElemList    -> Elem | Elem ',' ElemList
+Elem        -> Value | Init
+Type        -> 'int' | 'float' | 'string'
+Value       -> 'intlit' | 'floatlit' | 'strlit'
