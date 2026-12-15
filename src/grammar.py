@@ -221,6 +221,10 @@ def report(max_len=12):
 
 
 def main():
+    # Windows may default to a legacy encoding when output is redirected to a
+    # file; the tables contain non-ASCII symbols (✓, ε), so always use UTF-8.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     text, ok = report()
     print(text)
     out = ROOT / "results" / "grammar_analysis.txt"

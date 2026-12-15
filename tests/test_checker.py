@@ -3,9 +3,7 @@
 Run all tests (from the repository root):   py -m unittest -v
 Run one test class:  py -m unittest tests.test_checker.TestParser -v
 
-One test class per module. Edit only your own class.
-Placeholder tests call self.skipTest(...). Replace that line with real
-assertions when you write the test.
+One test class per module, plus TestGrammarModel for the files in model/.
 """
 
 import unittest
